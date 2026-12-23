@@ -132,7 +132,7 @@ void Timer::ConfigureTimerPeripheral()
         __HAL_RCC_TIM13_CLK_ENABLE();
         HAL_NVIC_SetPriority(TIM8_UP_TIM13_IRQn, TIMER_INTERRUPT_PRIORITY, 0);
         HAL_NVIC_EnableIRQ(TIM8_UP_TIM13_IRQn);
-        _hRes->handle.Instance = TIM3;
+        _hRes->handle.Instance = TIM13;
         TimerClock             = 2 * HAL_RCC_GetPCLK1Freq(); // factor 2 due to STM32F4 architecture
     } else if (_hRes->timer == TIMER14) {
         __HAL_RCC_TIM14_CLK_ENABLE();
