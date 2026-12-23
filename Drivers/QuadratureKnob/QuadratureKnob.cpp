@@ -31,8 +31,8 @@ QuadratureKnob::QuadratureKnob(GPIO_TypeDef* GPIOx_A, uint32_t GPIO_Pin_A, GPIO_
         if (sigB)
             delete (sigB);
     } else {
-        sigA->RegisterInterrupt(IO::TRIGGER_BOTH, QuadratureKnob::InterruptHandler, (void*)this);
-        sigB->RegisterInterrupt(IO::TRIGGER_BOTH, QuadratureKnob::InterruptHandler, (void*)this);
+        sigA->RegisterInterrupt(IO::INTERRUPT_BOTH, QuadratureKnob::InterruptHandler, (void*)this);
+        sigB->RegisterInterrupt(IO::INTERRUPT_BOTH, QuadratureKnob::InterruptHandler, (void*)this);
     }
 }
 

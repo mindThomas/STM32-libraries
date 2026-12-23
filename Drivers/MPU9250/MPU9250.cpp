@@ -100,7 +100,7 @@ void MPU9250::ConfigureInterrupt(IO* interruptPin)
 
     enableInt(true);
 
-    _interruptPin->RegisterInterrupt(IO::TRIGGER_RISING, _interruptSemaphore);
+    _interruptPin->RegisterInterrupt(IO::INTERRUPT_RISING, _interruptSemaphore);
 }
 
 void MPU9250::ConfigureInterrupt(GPIO_TypeDef* GPIOx, uint32_t GPIO_Pin)

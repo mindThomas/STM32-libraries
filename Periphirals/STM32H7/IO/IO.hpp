@@ -34,7 +34,11 @@ public:
     {
         TRIGGER_RISING = 0,
         TRIGGER_FALLING,
-        TRIGGER_BOTH
+        TRIGGER_BOTH,
+        // The same names as the STM32F4 class, where newer HAL versions define TRIGGER_RISING as a macro
+        INTERRUPT_RISING = TRIGGER_RISING,
+        INTERRUPT_FALLING = TRIGGER_FALLING,
+        INTERRUPT_BOTH = TRIGGER_BOTH
     } interrupt_trigger_t;
 
     typedef enum pull_t

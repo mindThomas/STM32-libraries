@@ -32,9 +32,9 @@ class IO
 public:
     typedef enum interrupt_trigger_t
     {
-        TRIGGER_RISING = 0,
-        TRIGGER_FALLING,
-        TRIGGER_BOTH
+        INTERRUPT_RISING = 0,
+        INTERRUPT_FALLING,
+        INTERRUPT_BOTH
     } interrupt_trigger_t;
 
     typedef enum pull_t
@@ -54,6 +54,13 @@ public:
 #endif
     void RegisterInterrupt(interrupt_trigger_t trigger, void (*InterruptCallback)(void* params), void* callbackParams);
     void DeregisterInterrupt();
+
+    // Interrupt on a pin that belongs to a peripheral, such as the chip select of an SPI slave: the pin keeps its
+    // alternate function, and the priority is that of the peripheral. Lines 5-9 and 10-15 share one interrupt vector
+    // each, so the highest priority asked for applies to the whole group.
+    static bool RegisterLineInterrupt(GPIO_TypeDef* GPIOx, uint32_t GPIO_Pin, interrupt_trigger_t trigger,
+                                      void (*InterruptCallback)(void* params), void* callbackParams, uint32_t priority);
+    static void DeregisterLineInterrupt(uint32_t GPIO_Pin);
 
     void Set(bool state);
     bool Read();
@@ -90,4 +97,17 @@ private:
 
 public:
     static void InterruptHandler(IO* io);
+    static void LineInterruptHandler(uint32_t line);
+
+private:
+    typedef struct line_callback_t {
+        void (*callback)(void* params);
+        void* params;
+    } line_callback_t;
+
+    static line_callback_t lineCallbacks[16];
+
+    static IRQn_Type GetLineIRQ(uint32_t line);
+    static void      EnableLineIRQ(uint32_t line, uint32_t priority);
+    static void      DisableLineIRQ(uint32_t line); // unless another line still uses the vector
 };
