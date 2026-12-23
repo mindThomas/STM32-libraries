@@ -17,14 +17,25 @@
  */
 
 #include "PWM.hpp"
-#include <Debug/Debug.h>
 #include <math.h>   // for roundf
 #include <string.h> // for memset
+
+#ifdef STM32F4_PWM_USE_DEBUG
+#include <Debug/Debug.h>
+#else
+#define ERROR(msg) while(1) { __asm("bkpt #0"); }; // break on error and halt if debugging
+#endif
 
 PWM::hardware_resource_t* PWM::resTIMER1  = 0;
 PWM::hardware_resource_t* PWM::resTIMER8  = 0;
 PWM::hardware_resource_t* PWM::resTIMER9  = 0;
 PWM::hardware_resource_t* PWM::resTIMER12 = 0;
+
+// Storage for the resources above (no heap)
+static PWM::hardware_resource_t storageTIMER1;
+static PWM::hardware_resource_t storageTIMER8;
+static PWM::hardware_resource_t storageTIMER9;
+static PWM::hardware_resource_t storageTIMER12;
 
 PWM::PWM(timer_t timer, pwm_channel_t channel, uint32_t frequency, uint16_t maxValue, bool invert)
     : _channel(channel)
@@ -59,7 +70,6 @@ PWM::~PWM()
     if (_hRes->configuredChannels == 0) { // no more channels in use in resource, so delete the resource
         // Delete hardware resource
         timer_t tmpTimer = _hRes->timer;
-        delete (_hRes);
 
         switch (tmpTimer) {
             case TIMER1:
@@ -95,7 +105,7 @@ void PWM::InitPeripheral(timer_t timer, pwm_channel_t channel, uint32_t frequenc
         case TIMER1:
             if (!resTIMER1) {
                 if (frequency > 0 && maxValue > 0) { // only configure if frequency and maxValue is set
-                    resTIMER1 = new PWM::hardware_resource_t;
+                    resTIMER1 = &storageTIMER1;
                     memset(resTIMER1, 0, sizeof(PWM::hardware_resource_t));
                     configureResource = true;
                     _hRes             = resTIMER1;
@@ -107,7 +117,7 @@ void PWM::InitPeripheral(timer_t timer, pwm_channel_t channel, uint32_t frequenc
         case TIMER8:
             if (!resTIMER8) {
                 if (frequency > 0 && maxValue > 0) { // only configure if frequency and maxValue is set
-                    resTIMER8 = new PWM::hardware_resource_t;
+                    resTIMER8 = &storageTIMER8;
                     memset(resTIMER8, 0, sizeof(PWM::hardware_resource_t));
                     configureResource = true;
                     _hRes             = resTIMER8;
@@ -119,7 +129,7 @@ void PWM::InitPeripheral(timer_t timer, pwm_channel_t channel, uint32_t frequenc
         case TIMER9:
             if (!resTIMER9) {
                 if (frequency > 0 && maxValue > 0) { // only configure if frequency and maxValue is set
-                    resTIMER9 = new PWM::hardware_resource_t;
+                    resTIMER9 = &storageTIMER9;
                     memset(resTIMER9, 0, sizeof(PWM::hardware_resource_t));
                     configureResource = true;
                     _hRes             = resTIMER9;
@@ -131,7 +141,7 @@ void PWM::InitPeripheral(timer_t timer, pwm_channel_t channel, uint32_t frequenc
         case TIMER12:
             if (!resTIMER12) {
                 if (frequency > 0 && maxValue > 0) { // only configure if frequency and maxValue is set
-                    resTIMER12 = new PWM::hardware_resource_t;
+                    resTIMER12 = &storageTIMER12;
                     memset(resTIMER12, 0, sizeof(PWM::hardware_resource_t));
                     configureResource = true;
                     _hRes             = resTIMER12;

@@ -17,13 +17,23 @@
  */
 
 #include "Encoder.hpp"
-#include <Debug/Debug.h>
 #include <Priorities.h>
 #include <string.h> // for memset
+
+#ifdef STM32F4_ENCODER_USE_DEBUG
+#include <Debug/Debug.h>
+#else
+#define ERROR(msg) while(1) { __asm("bkpt #0"); }; // break on error and halt if debugging
+#endif
 
 Encoder::hardware_resource_t* Encoder::resTIMER2 = 0;
 Encoder::hardware_resource_t* Encoder::resTIMER3 = 0;
 Encoder::hardware_resource_t* Encoder::resTIMER5 = 0;
+
+// Storage for the resources above (no heap)
+static Encoder::hardware_resource_t storageTIMER2;
+static Encoder::hardware_resource_t storageTIMER3;
+static Encoder::hardware_resource_t storageTIMER5;
 
 // Necessary to export for compiler to generate code to be called by interrupt vector
 extern "C" void TIM2_IRQHandler(void);
@@ -36,7 +46,7 @@ Encoder::Encoder(timer_t timer, bool invertDirection)
     switch (timer) {
         case TIMER2:
             if (!resTIMER2) {
-                resTIMER2 = new Encoder::hardware_resource_t;
+                resTIMER2 = &storageTIMER2;
                 memset(resTIMER2, 0, sizeof(Encoder::hardware_resource_t));
                 _hRes = resTIMER2;
             } else {
@@ -46,7 +56,7 @@ Encoder::Encoder(timer_t timer, bool invertDirection)
             break;
         case TIMER3:
             if (!resTIMER3) {
-                resTIMER3 = new Encoder::hardware_resource_t;
+                resTIMER3 = &storageTIMER3;
                 memset(resTIMER3, 0, sizeof(Encoder::hardware_resource_t));
                 _hRes = resTIMER3;
             } else {
@@ -56,7 +66,7 @@ Encoder::Encoder(timer_t timer, bool invertDirection)
             break;
         case TIMER5:
             if (!resTIMER5) {
-                resTIMER5 = new Encoder::hardware_resource_t;
+                resTIMER5 = &storageTIMER5;
                 memset(resTIMER5, 0, sizeof(Encoder::hardware_resource_t));
                 _hRes = resTIMER5;
             } else {
@@ -89,7 +99,6 @@ Encoder::~Encoder()
     }
 
     timer_t tmpTimer = _hRes->timer;
-    delete (_hRes);
 
     if (tmpTimer == TIMER2) {
         __HAL_RCC_TIM2_CLK_DISABLE();

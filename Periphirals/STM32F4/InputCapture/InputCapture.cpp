@@ -19,12 +19,20 @@
 /* Use input capture to measure time between rising and/or falling edges of an input */
 
 #include "InputCapture.hpp"
-#include <Debug/Debug.h>
 #include <Priorities.h>
 #include <math.h>   // for roundf
 #include <string.h> // for memset
 
+#ifdef STM32F4_INPUTCAPTURE_USE_DEBUG
+#include <Debug/Debug.h>
+#else
+#define ERROR(msg) while(1) { __asm("bkpt #0"); }; // break on error and halt if debugging
+#endif
+
 InputCapture::hardware_resource_t* InputCapture::resTIMER4 = 0;
+
+// Storage for the resources above (no heap)
+static InputCapture::hardware_resource_t storageTIMER4;
 
 // Necessary to export for compiler to generate code to be called by interrupt vector
 extern "C" void TIM4_IRQHandler(void);
@@ -60,7 +68,6 @@ InputCapture::~InputCapture()
     if (_hRes->configuredChannels == 0) { // no more channels in use in resource, so delete the resource
         // Delete hardware resource
         timer_t tmpTimer = _hRes->timer;
-        delete (_hRes);
 
         switch (tmpTimer) {
             case TIMER4:
@@ -85,7 +92,7 @@ void InputCapture::InitPeripheral(timer_t timer, ic_channel_t channel, float max
         case TIMER4:
             if (!resTIMER4) {
                 if (maxTime > 0) { // only configure if frequency and maxTime is set
-                    resTIMER4 = new InputCapture::hardware_resource_t;
+                    resTIMER4 = &storageTIMER4;
                     memset(resTIMER4, 0, sizeof(InputCapture::hardware_resource_t));
                     configureResource = true;
                     _hRes             = resTIMER4;

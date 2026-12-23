@@ -17,15 +17,25 @@
  */
 
 #include "Timer.hpp"
-#include <Debug/Debug.h>
 #include <Priorities.h>
 #include "stm32f4xx_hal.h"
 #include <cmath>
 #include <string.h> // for memset
 
+#ifdef STM32F4_TIMER_USE_DEBUG
+#include <Debug/Debug.h>
+#else
+#define ERROR(msg) while(1) { __asm("bkpt #0"); }; // break on error and halt if debugging
+#endif
+
 Timer::hardware_resource_t* Timer::resTIMER11 = 0;
 Timer::hardware_resource_t* Timer::resTIMER13 = 0;
 Timer::hardware_resource_t* Timer::resTIMER14 = 0;
+
+// Storage for the resources above (no heap)
+static Timer::hardware_resource_t storageTIMER11;
+static Timer::hardware_resource_t storageTIMER13;
+static Timer::hardware_resource_t storageTIMER14;
 
 // Necessary to export for compiler to generate code to be called by interrupt vector
 extern "C" void TIM1_TRG_COM_TIM11_IRQHandler(void);
@@ -33,19 +43,24 @@ extern "C" void TIM8_UP_TIM13_IRQHandler(void);
 extern "C" void TIM8_TRG_COM_TIM14_IRQHandler(void);
 
 Timer::Timer(timer_t timer, uint32_t frequency)
+#ifdef USE_FREERTOS
     : _TimerCallbackSoft(0)
+    , _hRes(0)
     , _waitSemaphore(0)
+#else
+    : _hRes(0)
+#endif
 {
     if (timer == TIMER11 && !resTIMER11) {
-        resTIMER11 = new Timer::hardware_resource_t;
+        resTIMER11 = &storageTIMER11;
         memset(resTIMER11, 0, sizeof(Timer::hardware_resource_t));
         _hRes = resTIMER11;
     } else if (timer == TIMER13 && !resTIMER13) {
-        resTIMER13 = new Timer::hardware_resource_t;
+        resTIMER13 = &storageTIMER13;
         memset(resTIMER13, 0, sizeof(Timer::hardware_resource_t));
         _hRes = resTIMER13;
     } else if (timer == TIMER14 && !resTIMER14) {
-        resTIMER14 = new Timer::hardware_resource_t;
+        resTIMER14 = &storageTIMER14;
         memset(resTIMER14, 0, sizeof(Timer::hardware_resource_t));
         _hRes = resTIMER14;
     } else {
@@ -58,8 +73,10 @@ Timer::Timer(timer_t timer, uint32_t frequency)
     _hRes->frequency          = frequency;
     _hRes->maxValue           = TIMER_DEFAULT_MAXVALUE;
     _hRes->TimerCallback      = 0;
+#ifdef USE_FREERTOS
     _hRes->callbackTaskHandle = 0;
     _hRes->callbackSemaphore  = 0;
+#endif
 
     ConfigureTimerPeripheral();
 }
@@ -77,7 +94,6 @@ Timer::~Timer()
     __HAL_TIM_DISABLE_IT(&_hRes->handle, TIM_IT_UPDATE);
 
     timer_t tmpTimer = _hRes->timer;
-    delete (_hRes);
 
     if (tmpTimer == TIMER11) {
         __HAL_RCC_TIM11_CLK_DISABLE();
@@ -196,8 +212,10 @@ float Timer::GetTime()
 
 void Timer::Reset()
 {
+#ifdef USE_FREERTOS
     if (_hRes->callbackSemaphore)
         xQueueReset(_hRes->callbackSemaphore);
+#endif
     __HAL_TIM_SET_COUNTER(&_hRes->handle, 0);
     _hRes->counterOffset = 0;
 }
@@ -207,6 +225,7 @@ void Timer::Wait(uint32_t MicrosToWait)
     if (!_hRes)
         return;
 
+#ifdef USE_FREERTOS
     if (_hRes->TimerCallback || _TimerCallbackSoft || _hRes->callbackSemaphore != _waitSemaphore) {
         ERROR("Timer interrupt already registered elsewhere");
         return;
@@ -223,6 +242,12 @@ void Timer::Wait(uint32_t MicrosToWait)
     SetMaxValue(CountsToWait);
 
     xSemaphoreTake(_waitSemaphore, (TickType_t)portMAX_DELAY);
+#else
+    // Busy wait. Needs the timer interrupt, so do not call it from an interrupt with the same or a higher priority.
+    const uint32_t start = Get();
+    const uint32_t count = (uint32_t)(((uint64_t)MicrosToWait * _hRes->frequency + 999999) / 1000000);
+    while (Get() - start < count) {}
+#endif
 }
 
 /**
@@ -248,6 +273,7 @@ float Timer::GetDeltaTime(uint32_t prevTimerValue)
     return microsTime;
 }
 
+#ifdef USE_FREERTOS
 void Timer::RegisterInterruptSoft(
   uint32_t frequency,
   void (*TimerCallbackSoft)()) // note that the frequency should be a multiple of the configured timer count frequency
@@ -261,6 +287,7 @@ void Timer::RegisterInterruptSoft(
     _TimerCallbackSoft = TimerCallbackSoft;
     xTaskCreate(Timer::CallbackThread, (char*)"Timer callback", 128, (void*)this, 3, &_hRes->callbackTaskHandle);
 }
+#endif
 
 void Timer::RegisterInterrupt(
   uint32_t frequency,
@@ -275,6 +302,7 @@ void Timer::RegisterInterrupt(
     _hRes->TimerCallback = TimerCallback;
 }
 
+#ifdef USE_FREERTOS
 void Timer::RegisterInterrupt(uint32_t frequency, SemaphoreHandle_t semaphore)
 {
     if (!_hRes)
@@ -300,6 +328,7 @@ void Timer::CallbackThread(void* pvParameters)
             timer->_TimerCallbackSoft();
     }
 }
+#endif
 
 void Timer::InterruptHandler(Timer::hardware_resource_t* timer)
 {
@@ -310,6 +339,7 @@ void Timer::InterruptHandler(Timer::hardware_resource_t* timer)
 
             timer->counterOffset += (timer->maxValue + 1);
 
+#ifdef USE_FREERTOS
             if (timer->callbackSemaphore) {
                 portBASE_TYPE xHigherPriorityTaskWoken = pdFALSE;
                 // xSemaphoreGiveFromISR( timer->callbackSemaphore, &xHigherPriorityTaskWoken );
@@ -317,13 +347,17 @@ void Timer::InterruptHandler(Timer::hardware_resource_t* timer)
                 portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
             }
 
+#endif
+
             if (timer->TimerCallback)
                 timer->TimerCallback();
 
+#ifdef USE_FREERTOS
             if (timer->callbackTaskHandle) {
                 portBASE_TYPE xHigherPriorityTaskWoken = xTaskResumeFromISR(timer->callbackTaskHandle);
                 portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
             }
+#endif
         }
     }
 }

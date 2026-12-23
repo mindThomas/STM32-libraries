@@ -20,7 +20,14 @@
 #define PERIPHIRALS_TIMER_H
 
 #include "stm32f4xx_hal.h"
+
+#ifdef USE_FREERTOS_CMSIS
 #include "cmsis_os.h" // for semaphore support
+#elif defined(USE_FREERTOS)
+#include "FreeRTOS.h"
+#include "semphr.h"
+#include "task.h"
+#endif
 
 class Timer
 {
@@ -40,9 +47,13 @@ class Timer
 		~Timer();
 
 		void ConfigureTimerPeripheral();
+#ifdef USE_FREERTOS
 		void RegisterInterruptSoft(uint32_t frequency, void (*TimerCallbackSoft)());
+#endif
 		void RegisterInterrupt(uint32_t frequency, void (*TimerCallback)());
+#ifdef USE_FREERTOS
 		void RegisterInterrupt(uint32_t frequency, SemaphoreHandle_t semaphore);
+#endif
 		void SetMaxValue(uint16_t maxValue);
 
 		uint32_t Get();
@@ -58,24 +69,32 @@ class Timer
 			uint16_t maxValue;
 			uint32_t counterOffset;
 			TIM_HandleTypeDef handle;
-			TaskHandle_t callbackTaskHandle;
 			void (*TimerCallback)();
+#ifdef USE_FREERTOS
+			TaskHandle_t callbackTaskHandle;
 			SemaphoreHandle_t callbackSemaphore;
+#endif
 		} hardware_resource_t;
 
 		static hardware_resource_t * resTIMER11;
 		static hardware_resource_t * resTIMER13;
 		static hardware_resource_t * resTIMER14;
 
+#ifdef USE_FREERTOS
 		void (*_TimerCallbackSoft)();
+#endif
 
 	private:
 		hardware_resource_t * _hRes;
+#ifdef USE_FREERTOS
 		SemaphoreHandle_t _waitSemaphore;
+#endif
 
 	public:
 		static void InterruptHandler(Timer::hardware_resource_t * timer);
+#ifdef USE_FREERTOS
 		static void CallbackThread(void * pvParameters);
+#endif
 
 };
 	
